@@ -1,0 +1,12 @@
+# Railway: один репозиторий → web + (опционально) cron worker
+# Docs: deploy/railway/README.md
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/healthz"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 8

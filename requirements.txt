@@ -1,0 +1,30 @@
+# --- Базовые зависимости (обязательны для запуска MVP) ---
+requests>=2.31
+beautifulsoup4>=4.12
+feedparser>=6.0
+python-dateutil>=2.8
+dateparser>=1.2
+python-docx>=1.1
+qrcode[pil]>=7.4
+Pillow>=10.3
+matplotlib>=3.8
+PyYAML>=6.0
+sumy>=0.11.0
+lxml>=5.2
+
+# --- Расширенные NLP-возможности (опциональны, MVP работает и без них) ---
+# Раскомментируйте, если нужна семантическая проверка дублей на эмбеддингах,
+# NER через spaCy и transformer-суммаризация/сентимент.
+# spacy>=3.7
+# ru-core-news-lg @ https://github.com/explosion/spacy-models/releases/download/ru_core_news_lg-3.7.0/ru_core_news_lg-3.7.0-py3-none-any.whl
+# sentence-transformers>=2.7
+# transformers>=4.40
+# torch>=2.2
+# faiss-cpu>=1.8
+
+# --- Источники соцсетей (опциональны, нужны токены) ---
+# telethon>=1.34
+# vk-api>=11.9.9
+
+# --- Аудио-дайджест (опционально) ---
+# edge-tts>=6.1

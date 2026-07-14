@@ -1,0 +1,201 @@
+# =====================================================================
+# Конфигурация «Татарский Нерв»
+# Все источники, веса и параметры пайплайна — здесь, без правки кода.
+# =====================================================================
+
+general:
+  newspaper_name: "Татарская правда"
+  timezone: "Asia/Novosibirsk"        # UTC+7 (Новосибирск/Татарск)
+  freshness_hours: 24                 # старше этого — отбрасываем
+  duplicate_similarity_threshold: 0.88
+  cluster_similarity_threshold: 0.72  # слияние «одного события» из разных источников
+  max_collect_workers: 6              # параллельный опрос источников
+  output_dir: "output"
+  data_dir: "data"
+  log_dir: "logs"
+  log_level: "INFO"
+
+pipeline:
+  enable_clustering: true
+  enable_ranking: true
+  write_run_report: true
+  allow_synthetic: false
+  quarantine_needs_review: true
+  max_unverified_in_issue: 3
+  require_min_official: 0
+  skip_placeholder_hosts: true
+  verify_against_history_days: 7
+  confirmation_similarity: 0.65
+  cluster_confirm_similarity: 0.78
+  silent_source_hours: 36
+
+# Опциональный мини-LLM (заголовок / лид / причина карантина)
+llm:
+  enabled: false
+  api_key_env: "OPENAI_API_KEY"
+  base_url: "https://api.openai.com/v1"
+  model: "gpt-4o-mini"
+  max_items: 12
+  rewrite_headline: true
+  rewrite_lead: true
+
+# Утренний дайджест редактору
+digest:
+  enabled: false
+  bot_token_env: "TELEGRAM_BOT_TOKEN"
+  chat_id_env: "TELEGRAM_CHAT_ID"
+
+# Автопрогон (python scheduler.py)
+schedule:
+  enabled: false
+  times: ["07:30", "18:00"]
+  window_minutes: 8
+
+# Статический kill-list (дополняется решениями reject в БД)
+kill_list:
+  sources: []
+  urls: []
+
+official_sources:
+  - name: "МЧС по Новосибирской области"
+    type: html
+    url: "https://54.mchs.gov.ru/deyatelnost/press-centr/operativnaya-informaciya"
+    priority: 10
+    category_hint: "ЧП"
+    selectors:
+      list: "article, .news-item, .list-item, .press-item, .news__item"
+      title: "h1, h2, h3, .title, .news-title, a"
+      link: "a[href]"
+
+  - name: "МВД России по НСО"
+    type: html
+    url: "https://54.мвд.рф/news/"
+    priority: 10
+    category_hint: "Криминал"
+
+  - name: "Татарский районный суд (ГАС Правосудие)"
+    type: sudrf
+    url: "http://tatarsky.nsk.sudrf.ru/"
+    priority: 9
+    category_hint: "Криминал"
+    enabled: false                # заглушка выключена, пока нет легального канала
+    districts: ["Татарский", "Чановский", "Усть-Таркский"]
+
+  - name: "Правительство Новосибирской области"
+    type: rss
+    url: "https://www.nso.ru/news/rss"
+    priority: 8
+    category_hint: "Власть"
+
+  - name: "Минприроды и экологии НСО"
+    type: html
+    url: "https://dproos.nso.ru/news"
+    priority: 6
+    category_hint: "Земля"
+
+  - name: "Администрация Татарского района"
+    type: html
+    url: "https://tatarsk.nso.ru/news"
+    priority: 9
+    category_hint: "Власть"
+    selectors:
+      list: "article, .views-row, .news-item, .node--type-article, .field-content"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
+
+  - name: "Администрация Чановского района"
+    type: html
+    url: "https://chany.nso.ru/news"
+    priority: 8
+    category_hint: "Власть"
+    selectors:
+      list: "article, .views-row, .news-item, .node--type-article"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
+
+  - name: "Администрация Усть-Таркского района"
+    type: html
+    url: "https://ust-tarka.nso.ru/news"
+    priority: 8
+    category_hint: "Власть"
+    selectors:
+      list: "article, .views-row, .news-item, .node--type-article"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
+
+  - name: "Омский портал (приграничье)"
+    type: html
+    url: "https://omskportal.ru/news"
+    priority: 4
+    category_hint: "Соседний рубеж"
+    location_filter: ["Калачинск", "Кормиловка", "Усть-Ишим"]
+
+social_sources:
+  - name: "Подслушано Татарск"
+    type: telegram
+    channel: "podslushano_tatarsk"
+    priority: 5
+
+  - name: "ЧП Чаны"
+    type: telegram
+    channel: "chp_chany"
+    priority: 5
+
+  - name: "Усть-Таркский вестник"
+    type: telegram
+    channel: "ust_tarka_vestnik"
+    priority: 5
+
+  - name: "НГС"
+    type: telegram
+    channel: "ngs_news"
+    priority: 3
+
+  - name: "АСТ-54"
+    type: telegram
+    channel: "ast54"
+    priority: 3
+
+  - name: "ЧП Омск"
+    type: telegram
+    channel: "chp_omsk"
+    priority: 3
+
+  - name: "Татарская правда (газета, сайт)"
+    type: html
+    as_type: html
+    url: "https://tatarskaya-pravda.example.ru/news"
+    priority: 6
+    enabled: false   # placeholder — укажите реальный URL
+
+  - name: "Чановские вести (газета, сайт)"
+    type: html
+    as_type: html
+    url: "https://chanovskie-vesti.example.ru/news"
+    priority: 6
+    enabled: false
+
+vk_sources:
+  - name: "Подслушано Татарск VK"
+    type: vk
+    group_id: "podslushano_tatarsk_vk"
+    priority: 5
+
+credentials:
+  telegram_api_id_env: "TG_API_ID"
+  telegram_api_hash_env: "TG_API_HASH"
+  telegram_session_name: "tatarsky_nerv_session"
+  vk_token_env: "VK_TOKEN"
+
+categories:
+  Криминал: ["украл", "кража", "убийство", "суд", "приговор", "возбуждено дело", "мвд", "задержан", "обвиняется"]
+  ЧП: ["пожар", "дтп", "авария", "паводок", "ураган", "мчс", "спасатели", "погиб", "пострадал"]
+  Власть: ["администрация", "губернатор", "постановление", "бюджет", "депутат", "закон", "указ"]
+  Земля: ["урожай", "посев", "фермер", "агро", "зерно", "скот", "сельхоз", "поле"]
+  "Ну и ну": ["необычный", "курьёз", "спасение", "чудо", "рекорд", "уникальный"]
+  Люди: ["юбилей", "волонтёр", "помощь", "акция", "награждён", "ветеран"]
+  "Соседний рубеж": []
+
+geo:
+  weights_file: "config/geo_weights.yaml"
+  drop_if_score_leq: 0
