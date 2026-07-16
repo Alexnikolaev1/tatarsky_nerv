@@ -48,6 +48,9 @@ section h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;border-b
 .timeline{margin:6px 0 0;padding-left:16px;font-size:12px}
 .prov{font-size:12px;background:#efe8da;padding:8px;margin-top:8px}
 .toast{position:fixed;right:16px;bottom:16px;background:#1a1a1a;color:#fff;padding:10px 14px;font-family:system-ui;font-size:13px;opacity:0;transition:.25s;z-index:9}
+.diag{background:#fff7e4;border:1px solid #efd59a;padding:12px 14px;margin:12px 20px 0}
+.diag ul{margin:8px 0 0;padding-left:18px;font-family:system-ui;font-size:12px}
+.diag li{margin:4px 0}
 .toast.show{opacity:1}
 .audit{font-family:system-ui;font-size:12px;max-height:220px;overflow:auto}
 .audit div{border-bottom:1px solid var(--line);padding:6px 0}
@@ -192,6 +195,53 @@ def render_live_board_html(state: Dict[str, Any], live: bool = True) -> str:
             for s in silent[:10]
         )
         silent_html = f"<section><h2>Источники молчат</h2><ul>{rows}</ul></section>"
+
+    diagnostics = state.get("diagnostics") or {}
+    source_health = state.get("source_health") or {}
+    diag_html = ""
+    if not items or diagnostics.get("hint") or source_health:
+        sh_rows = "".join(
+            (
+                "<li><span class='badge "
+                + (
+                    "ok"
+                    if (h or {}).get("status") == "ok"
+                    else "bad"
+                    if (h or {}).get("status") == "error"
+                    else "warn"
+                )
+                + "'>"
+                + _esc((h or {}).get("status"))
+                + "</span> <strong>"
+                + _esc(name)
+                + "</strong> · "
+                + _esc((h or {}).get("count", 0))
+                + " шт."
+                + (
+                    (" · " + _esc(((h or {}).get("error") or "")[:120]))
+                    if (h or {}).get("error")
+                    else ""
+                )
+                + "</li>"
+            )
+            for name, h in sorted(source_health.items(), key=lambda x: x[0])[:40]
+        )
+        hint = diagnostics.get("hint") or (
+            "Нажмите «Прогнать пайплайн» — если пусто, смотрите статусы источников ниже."
+            if not items else ""
+        )
+        per = diagnostics.get("collect_per_source") or {}
+        per_txt = ", ".join(f"{_esc(k)}={_esc(v)}" for k, v in list(per.items())[:12])
+        diag_html = f"""
+        <section class="diag">
+          <h2>Диагностика прогона</h2>
+          <p class="muted">{_esc(hint)}</p>
+          <p class="muted">stopped_after={_esc(diagnostics.get('stopped_after') or '—')}
+          · items={_esc(diagnostics.get('items', len(items)))}
+          {(' · ' + per_txt) if per_txt else ''}</p>
+          {"<ul>" + sh_rows + "</ul>" if sh_rows else "<p class='muted'>Нет данных source_health — сделайте новый прогон после деплоя.</p>"}
+          <p class="muted">TG/VK без токенов пропускаются. Госпорталы с Railway иногда блокируют IP (403/DNS).</p>
+        </section>"""
 
     audit_html = "".join(
         f"<div><strong>{_esc(a.get('decision') or a.get('action'))}</strong> · "
@@ -338,6 +388,7 @@ applyFilters();
   </div>
   {controls}
 </header>
+{diag_html}
 <div class="layout">
   <div>
     <section><h2>В номер</h2>

@@ -65,6 +65,12 @@ def compute_geo_score(text: str, geo_weights: Dict) -> Tuple[float, List[str]]:
     score = 0.0
     matched: List[str] = []
 
+    # Сначала положительные группы — чтобы «Новосибирская область» отменяла
+    # штраф города (иначе -100 + 1.2 = дроп всех областных сводок МЧС/МВД).
+    city_group = None
+    city_found: List[str] = []
+    positive_hits = False
+
     for group_key, group in geo_weights.items():
         toponyms = group.get("toponyms", [])
         found_in_group = [t for t in toponyms if _find_toponym(text, t)]
@@ -72,26 +78,41 @@ def compute_geo_score(text: str, geo_weights: Dict) -> Tuple[float, List[str]]:
             continue
 
         if group_key == "novosibirsk_city":
-            triggers = group.get("exception_triggers", [])
-            has_exception = any(_find_toponym(text, trig) for trig in triggers)
-            weight = group.get("exception_weight") if has_exception else group.get("weight")
-            score += weight * len(found_in_group)
-            matched.extend(found_in_group)
+            city_group = group
+            city_found = found_in_group
             continue
 
         if group.get("require_specific_toponym"):
-            # Вес начисляется за каждый найденный конкретный населённый пункт
             score += group.get("weight", 0) * len(found_in_group)
             matched.extend(found_in_group)
+            positive_hits = True
             continue
 
         score += group.get("weight", 0) * len(found_in_group)
         matched.extend(found_in_group)
+        if group.get("weight", 0) > 0:
+            positive_hits = True
+
+    if city_group and city_found:
+        triggers = city_group.get("exception_triggers", [])
+        has_exception = any(_find_toponym(text, trig) for trig in triggers)
+        # Областная/окружная новость, где мелькает город — не штрафуем
+        if positive_hits or has_exception:
+            weight = city_group.get("exception_weight", 0.5)
+        else:
+            weight = city_group.get("weight", -100)
+        score += weight * len(city_found)
+        matched.extend(city_found)
 
     return score, matched
 
 
-def apply_geo_filter(items: List, geo_weights: Dict, drop_if_score_leq: float = 0) -> List:
+def apply_geo_filter(
+    items: List,
+    geo_weights: Dict,
+    drop_if_score_leq: float = 0,
+    keep_official_oblast: bool = True,
+) -> List:
     survivors = []
     for item in items:
         full_text = f"{item.title}\n{item.text}"
@@ -100,6 +121,16 @@ def apply_geo_filter(items: List, geo_weights: Dict, drop_if_score_leq: float = 
         item.matched_toponyms = matched
 
         if score <= drop_if_score_leq:
+            # Официальные сводки НСО без явного топонима округа — в карантин, не в мусор
+            if (
+                keep_official_oblast
+                and getattr(item, "source_type", "") == "official"
+                and score > -50
+            ):
+                item.needs_review = True
+                item.review_reason = (item.review_reason or "") + " | geo:weak_toponym"
+                survivors.append(item)
+                continue
             logger.info(
                 "Отброшено гео-фильтром (score=%.2f): '%s'", score, item.title[:60]
             )

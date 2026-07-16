@@ -82,22 +82,31 @@ official_sources:
     districts: ["Татарский", "Чановский", "Усть-Таркский"]
 
   - name: "Правительство Новосибирской области"
-    type: rss
-    url: "https://www.nso.ru/news/rss"
+    type: html
+    url: "https://www.nso.ru/news"
     priority: 8
     category_hint: "Власть"
+    selectors:
+      list: "article, .views-row, .news-item, .node--type-article, .field-content, .views-row .field-content"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
 
   - name: "Минприроды и экологии НСО"
     type: html
-    url: "https://dproos.nso.ru/news"
+    url: "https://mpr.nso.ru/news"
     priority: 6
     category_hint: "Земля"
+    selectors:
+      list: "article, .views-row, .news-item, .node--type-article"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
 
   - name: "Администрация Татарского района"
     type: html
     url: "https://tatarsk.nso.ru/news"
     priority: 9
     category_hint: "Власть"
+    enabled: false   # DNS с облака часто не резолвится; включите при доступности
     selectors:
       list: "article, .views-row, .news-item, .node--type-article, .field-content"
       title: "h2, h3, .title, a"
@@ -123,11 +132,41 @@ official_sources:
       title: "h2, h3, .title, a"
       link: "a[href]"
 
+  - name: "Ведомости Законодательного собрания НСО"
+    type: html
+    url: "https://www.nso.ru/page/2591"
+    priority: 5
+    category_hint: "Власть"
+    enabled: false
+
+  - name: "НГС (регион)"
+    type: html
+    url: "https://ngs.ru/text/"
+    priority: 4
+    category_hint: "Власть"
+    as_type: social
+    selectors:
+      list: "article, .central-column-container article, .news-item, a[href*='/text/']"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
+
+  - name: "ВН.ру"
+    type: html
+    url: "https://vn.ru/news/"
+    priority: 4
+    category_hint: "Власть"
+    as_type: social
+    selectors:
+      list: "article, .news-item, .b-news-list__item, a[href*='/news/']"
+      title: "h2, h3, .title, a"
+      link: "a[href]"
+
   - name: "Омский портал (приграничье)"
     type: html
     url: "https://omskportal.ru/news"
     priority: 4
     category_hint: "Соседний рубеж"
+    enabled: false   # с облака часто 403
     location_filter: ["Калачинск", "Кормиловка", "Усть-Ишим"]
 
 social_sources:

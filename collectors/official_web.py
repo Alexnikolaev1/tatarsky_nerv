@@ -25,8 +25,15 @@ def collect_rss(source_cfg: dict) -> List[NewsItem]:
     import feedparser
 
     items: List[NewsItem] = []
+    url = source_cfg["url"]
     try:
-        feed = feedparser.parse(source_cfg["url"])
+        # Скачиваем через наш HTTP-клиент (ретраи/SSL), затем парсим
+        try:
+            raw = get_http().get(url).content
+            feed = feedparser.parse(raw)
+        except Exception:
+            feed = feedparser.parse(url)
+
         for entry in feed.entries:
             published = None
             if getattr(entry, "published_parsed", None):
@@ -35,7 +42,7 @@ def collect_rss(source_cfg: dict) -> List[NewsItem]:
                 NewsItem(
                     title=entry.get("title", "").strip(),
                     text=(entry.get("summary", "") or entry.get("description", "")).strip(),
-                    url=entry.get("link", source_cfg["url"]),
+                    url=entry.get("link", url),
                     source_name=source_cfg["name"],
                     source_type="official",
                     published_at=published,
@@ -43,6 +50,17 @@ def collect_rss(source_cfg: dict) -> List[NewsItem]:
             )
     except Exception as exc:  # noqa: BLE001
         logger.error("Ошибка RSS-сбора '%s': %s", source_cfg["name"], exc)
+
+    # Многие «RSS» госпорталов отдают HTML-страницу — fallback
+    if not items:
+        logger.warning(
+            "RSS '%s' пуст/невалиден — пробуем HTML-парсер для %s",
+            source_cfg["name"],
+            url,
+        )
+        html_cfg = dict(source_cfg)
+        html_cfg["type"] = "html"
+        return collect_html(html_cfg)
     return items
 
 
@@ -54,7 +72,7 @@ def collect_html(source_cfg: dict) -> List[NewsItem]:
         if adapted:
             try:
                 from collectors.sites.enrich import enrich_items
-                enrich_items(adapted, max_per_source=int(source_cfg.get("enrich_limit", 6)))
+                enrich_items(adapted, max_per_source=int(source_cfg.get("enrich_limit", 2)))
             except Exception as exc:  # noqa: BLE001
                 logger.debug("enrich adapted: %s", exc)
             return adapted
@@ -116,7 +134,7 @@ def collect_html(source_cfg: dict) -> List[NewsItem]:
     if items:
         try:
             from collectors.sites.enrich import enrich_items
-            enrich_items(items, max_per_source=int(source_cfg.get("enrich_limit", 5)))
+            enrich_items(items, max_per_source=int(source_cfg.get("enrich_limit", 2)))
         except Exception as exc:  # noqa: BLE001
             logger.debug("enrich html: %s", exc)
     return items

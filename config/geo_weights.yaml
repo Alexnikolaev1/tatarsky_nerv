@@ -34,7 +34,9 @@ novosibirsk_oblast_generic:
   weight: 1.2
   toponyms:
     - "Новосибирская область"
+    - "Новосибирской области"
     - "НСО"
+    - "региона НСО"
 
 novosibirsk_city:
   weight: -100

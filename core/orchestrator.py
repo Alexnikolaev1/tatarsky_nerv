@@ -271,6 +271,12 @@ def _stage_publish(ctx: PipelineContext) -> None:
         health=ctx.artifacts.get("editorial_health"),
         silent_sources=silent,
         audit=audit,
+        source_health=ctx.artifacts.get("source_health_detail"),
+        diagnostics={
+            "items": len(items),
+            "collect_per_source": ctx.artifacts.get("collect_per_source") or {},
+            "stopped_after": ctx.artifacts.get("stopped_after"),
+        },
     )
     ctx.artifacts["board_state_path"] = state_path
 
@@ -383,11 +389,17 @@ def run_pipeline(
             run_stages(ctx, [(name, fn)])
             if name in ("collect", "freshness", "geo", "editorial") and not ctx.items:
                 logger.warning(
-                    "После стадии [%s] новостей не осталось — публикация пропущена.",
+                    "После стадии [%s] новостей не осталось — сохраняем пустую доску с диагностикой.",
                     name,
                 )
+                ctx.artifacts["stopped_after"] = name
                 break
     finally:
+        # Всегда пишем snapshot доски (даже при 0 новостей), иначе UI «молчит»
+        try:
+            _dump_board_even_if_empty(ctx)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Не удалось сохранить board_state: %s", exc)
         if ctx.db is not None:
             try:
                 ctx.db.close()
@@ -397,7 +409,7 @@ def run_pipeline(
     logger.info(
         "=== Готово. В выпуске: %d · доска: %s ===",
         len(ctx.items),
-        ctx.artifacts.get("board_path"),
+        ctx.artifacts.get("board_path") or ctx.artifacts.get("board_state_path"),
     )
 
     return {
@@ -409,13 +421,69 @@ def run_pipeline(
         "chart_paths": ctx.artifacts.get("chart_paths", []),
         "report_path": ctx.artifacts.get("report_path"),
         "board_path": ctx.artifacts.get("board_path"),
+        "board_state_path": ctx.artifacts.get("board_state_path"),
         "digest_path": ctx.artifacts.get("digest_path"),
         "metrics_path": ctx.artifacts.get("metrics_path"),
         "negativity_warning": ctx.artifacts.get("negativity_warning", False),
         "editorial_health": ctx.artifacts.get("editorial_health", {}),
         "silent_sources": ctx.artifacts.get("silent_sources", []),
+        "stopped_after": ctx.artifacts.get("stopped_after"),
+        "collect_per_source": ctx.artifacts.get("collect_per_source"),
         "stats": [s.to_dict() for s in ctx.stats],
     }
+
+
+def _dump_board_even_if_empty(ctx: PipelineContext) -> None:
+    """Если publish не дошёл — всё равно обновить board_state_latest.json."""
+    if ctx.artifacts.get("board_state_path"):
+        return
+    general = ctx.config.general
+    silent = ctx.artifacts.get("silent_sources") or []
+    audit = []
+    if ctx.db is not None:
+        try:
+            audit = ctx.db.recent_decisions(40)
+        except Exception:  # noqa: BLE001
+            audit = []
+    path = dump_board_state(
+        items=ctx.items or [],
+        events=ctx.artifacts.get("events") or [],
+        output_dir=general["output_dir"],
+        newspaper_name=general["newspaper_name"],
+        run_date=ctx.run_date,
+        health=ctx.artifacts.get("editorial_health"),
+        silent_sources=silent,
+        audit=audit,
+        source_health=ctx.artifacts.get("source_health_detail"),
+        diagnostics={
+            "items": len(ctx.items or []),
+            "collect_per_source": ctx.artifacts.get("collect_per_source") or {},
+            "stopped_after": ctx.artifacts.get("stopped_after"),
+            "hint": _empty_hint(ctx),
+        },
+    )
+    ctx.artifacts["board_state_path"] = path
+
+
+def _empty_hint(ctx: PipelineContext) -> str:
+    detail = ctx.artifacts.get("source_health_detail") or {}
+    if not detail:
+        return "Сбор не стартовал или источники не настроены."
+    errors = [f"{n}: {h.get('error')}" for n, h in detail.items() if h.get("status") == "error"]
+    ok = sum(1 for h in detail.values() if h.get("status") == "ok")
+    if ok == 0 and errors:
+        return (
+            "Ни один источник не отдал новости. "
+            "Проверьте TG_API_ID/TG_API_HASH, VK_TOKEN и доступность госпорталов с Railway. "
+            + "; ".join(errors[:3])
+        )
+    if ctx.artifacts.get("stopped_after") == "geo":
+        return "Собрали новости, но гео-фильтр всё отсёк. Ослабьте drop_if_score_leq или проверьте toponyms."
+    if ctx.artifacts.get("stopped_after") == "freshness":
+        return "Собрали новости, но все старше freshness_hours или дубли."
+    if ok > 0 and not ctx.items:
+        return f"Источники ok={ok}, но после фильтров пусто (стадия {ctx.artifacts.get('stopped_after')})."
+    return ""
 
 
 __all__ = ["load_config", "run_pipeline", "AppConfig", "PipelineOptions"]

@@ -22,6 +22,8 @@ def dump_board_state(
     health: Optional[dict] = None,
     silent_sources: Optional[list] = None,
     audit: Optional[list] = None,
+    source_health: Optional[dict] = None,
+    diagnostics: Optional[dict] = None,
 ) -> str:
     os.makedirs(output_dir, exist_ok=True)
 
@@ -53,6 +55,11 @@ def dump_board_state(
             "editorial_decision": getattr(i, "editorial_decision", None),
         }
 
+    sh = source_health or {}
+    ok_n = sum(1 for h in sh.values() if (h or {}).get("status") == "ok")
+    err_n = sum(1 for h in sh.values() if (h or {}).get("status") == "error")
+    empty_n = sum(1 for h in sh.values() if (h or {}).get("status") == "empty")
+
     state: Dict[str, Any] = {
         "newspaper_name": newspaper_name,
         "run_date": run_date.isoformat(),
@@ -60,6 +67,13 @@ def dump_board_state(
         "health": health or {},
         "silent_sources": silent_sources or [],
         "audit": audit or [],
+        "source_health": sh,
+        "diagnostics": diagnostics or {
+            "items": len(items),
+            "sources_ok": ok_n,
+            "sources_error": err_n,
+            "sources_empty": empty_n,
+        },
         "items": [item_payload(i) for i in items],
         "events": [
             e.to_dict() if hasattr(e, "to_dict") else e for e in (events or [])
@@ -74,7 +88,7 @@ def dump_board_state(
     )
     with open(stamped, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
-    logger.info("Состояние доски: %s", path)
+    logger.info("Состояние доски: %s (%d items)", path, len(items))
     return path
 
 
